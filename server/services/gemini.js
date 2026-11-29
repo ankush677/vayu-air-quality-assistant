@@ -85,30 +85,47 @@ function sanitiseItems(raw) {
   };
 }
 
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+
+async function callGemini(url, prompt, withThinkingConfig, signal) {
+  const generationConfig = {
+    temperature: 0.5,
+    maxOutputTokens: 8192,
+    responseMimeType: 'application/json',
+    responseSchema: RESPONSE_SCHEMA,
+  };
+  // Keep latency low by turning thinking off where the model allows it. Retried without if rejected.
+  if (withThinkingConfig) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  return fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig,
+    }),
+  });
+}
+
+const readError = async (res) => { try { return (await res.json())?.error?.message || ''; } catch { return ''; } };
+
 export async function generateGeminiPlan(payload) {
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const prompt = buildPrompt(payload);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 40000);
+  const timer = setTimeout(() => controller.abort(), 50000);
 
   let res;
   try {
-    res = await fetch(url, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
-        contents: [{ role: 'user', parts: [{ text: buildPrompt(payload) }] }],
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 4096,
-          responseMimeType: 'application/json',
-          responseSchema: RESPONSE_SCHEMA,
-          thinkingConfig: { thinkingBudget: 0 },
-        },
-      }),
-    });
+    res = await callGemini(url, prompt, true, controller.signal);
+    let detail = '';
+    if (res.status === 400) {
+      detail = await readError(res);
+      if (/thinking/i.test(detail)) res = await callGemini(url, prompt, false, controller.signal); // model rejects the thinking setting
+      else res = { ok: false, status: 400, json: async () => ({ error: { message: detail } }), _detail: detail };
+    }
   } catch (err) {
     if (err.name === 'AbortError') throw new HttpError(504, 'Gemini took too long to respond. Please try again.', 'timeout');
     throw new HttpError(502, 'Could not reach the Gemini API from the server.', 'upstream_unreachable');
@@ -117,9 +134,9 @@ export async function generateGeminiPlan(payload) {
   }
 
   if (!res.ok) {
-    let detail = '';
-    try { detail = (await res.json())?.error?.message || ''; } catch { /* ignore */ }
-    if (res.status === 400 && /api key/i.test(detail)) throw new HttpError(502, 'The Gemini API key was rejected. Check GEMINI_API_KEY in your .env file.', 'bad_api_key');
+    const detail = res._detail ?? (await readError(res));
+    if (res.status === 404) throw new HttpError(502, `The Gemini model "${model}" is not available for your API key. Set the GEMINI_MODEL environment variable to a current model (for example ${DEFAULT_MODEL}) and redeploy.`, 'bad_model');
+    if (res.status === 400 && /api key/i.test(detail)) throw new HttpError(502, 'The Gemini API key was rejected. Check GEMINI_API_KEY.', 'bad_api_key');
     if (res.status === 401 || res.status === 403) throw new HttpError(502, 'Gemini rejected the request (permission denied). Check your API key and its allowed APIs.', 'bad_api_key');
     if (res.status === 429) throw new HttpError(429, 'Gemini rate limit reached. Wait a moment and try again.', 'rate_limited');
     throw new HttpError(502, `Gemini request failed (${res.status}). ${detail}`.trim(), 'upstream_error');
