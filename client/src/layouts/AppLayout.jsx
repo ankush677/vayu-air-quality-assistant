@@ -6,7 +6,7 @@ import Header from '../components/Header';
 
 export const NAV = [
   { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
-  { id: 'planner', label: 'AI Daily Planner', Icon: CalendarClock },
+  { id: 'planner', label: 'Daily Q&A Planner', Icon: CalendarClock },
   { id: 'replay', label: 'Replay My Day', Icon: Rewind },
   { id: 'indoor', label: 'Indoor Air Detective', Icon: ScanSearch },
   { id: 'missions', label: 'Community Missions', Icon: Flag },
@@ -32,9 +32,8 @@ export default function AppLayout({ children }) {
               <span role="tooltip" className="pointer-events-none absolute left-[56px] z-50 -translate-x-1 whitespace-nowrap rounded-lg border border-white/10 bg-ink-800/95 px-3 py-1.5 text-xs font-medium text-white opacity-0 shadow-xl backdrop-blur transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-hover:delay-150 group-focus-visible:translate-x-0 group-focus-visible:opacity-100">{label}</span>
             </button>); })}
         </nav>
-        <div className="flex flex-col items-center gap-3" title={`${dotLabel} · AI planner: ${health?.gemini ? 'Gemini' : 'demo mode'}`}>
+        <div className="flex flex-col items-center gap-3" title={`${dotLabel} · Q&A planner ready`}>
           <span className="h-2 w-2 rounded-full" style={{ background: dot, boxShadow: `0 0 10px ${dot}` }} aria-label={dotLabel} />
-          <span className={`h-2 w-2 rounded-full ${health?.gemini ? 'bg-sky-glow' : 'bg-orange-400'}`} aria-label={health?.gemini ? 'Gemini connected' : 'Planner demo mode'} />
         </div>
       </aside>
 
