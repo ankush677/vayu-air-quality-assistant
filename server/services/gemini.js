@@ -110,46 +110,81 @@ async function callGemini(url, prompt, withThinkingConfig, signal) {
 
 const readError = async (res) => { try { return (await res.json())?.error?.message || ''; } catch { return ''; } };
 
-export async function generateGeminiPlan(payload) {
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** One model attempt. Returns { res } or throws HttpError for hard failures. Retryable statuses are returned for the caller to handle. */
+async function attemptModel(model, prompt, signal) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  let res = await callGemini(url, prompt, true, signal);
+  if (res.status === 400) {
+    const detail = await readError(res);
+    if (/thinking/i.test(detail)) res = await callGemini(url, prompt, false, signal); // model rejects the thinking setting
+    else throw hardError(400, detail, model);
+  }
+  return res;
+}
+
+function hardError(status, detail, model) {
+  if (status === 404) return new HttpError(502, `The Gemini model "${model}" is not available for your API key. Set the GEMINI_MODEL environment variable to a current model (for example ${DEFAULT_MODEL}) and redeploy.`, 'bad_model');
+  if (status === 400 && /api key/i.test(detail)) return new HttpError(502, 'The Gemini API key was rejected. Check GEMINI_API_KEY.', 'bad_api_key');
+  if (status === 401 || status === 403) return new HttpError(502, 'Gemini rejected the request (permission denied). Check your API key and its allowed APIs.', 'bad_api_key');
+  return new HttpError(502, `Gemini request failed (${status}). ${detail}`.trim(), 'upstream_error');
+}
+
+/**
+ * Calls Gemini. If the main model is overloaded (500/503/504) it retries once, then tries a backup model
+ * (GEMINI_FALLBACK_MODEL, default gemini-3.5-flash-lite). Rate limits (429) also move to the backup model.
+ */
+export async function generateGeminiPlan(payload) {
+  const primary = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const backup = process.env.GEMINI_FALLBACK_MODEL || FALLBACK_MODEL;
+  const plan = [{ model: primary, retries: 1 }];
+  if (backup && backup !== primary) plan.push({ model: backup, retries: 0 });
+
   const prompt = buildPrompt(payload);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 50000);
+  const timer = setTimeout(() => controller.abort(), 52000);
+  let last = { status: 0, detail: '' };
 
-  let res;
   try {
-    res = await callGemini(url, prompt, true, controller.signal);
-    let detail = '';
-    if (res.status === 400) {
-      detail = await readError(res);
-      if (/thinking/i.test(detail)) res = await callGemini(url, prompt, false, controller.signal); // model rejects the thinking setting
-      else res = { ok: false, status: 400, json: async () => ({ error: { message: detail } }), _detail: detail };
+    for (const { model, retries } of plan) {
+      for (let i = 0; i <= retries; i++) {
+        let res;
+        try {
+          res = await attemptModel(model, prompt, controller.signal);
+        } catch (err) {
+          if (err instanceof HttpError) {
+            // a bad backup model must not hide a working primary failure, but a bad primary is a real configuration problem
+            if (model === primary) throw err;
+            break;
+          }
+          if (err.name === 'AbortError') throw new HttpError(504, 'Gemini took too long to respond. Please try again.', 'timeout');
+          throw new HttpError(502, 'Could not reach the Gemini API from the server.', 'upstream_unreachable');
+        }
+
+        if (res.ok) {
+          const data = await res.json();
+          const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+          if (!text) throw new HttpError(502, 'Gemini returned an empty response (it may have been blocked). Try regenerating.', 'empty_output');
+          let parsed;
+          try { parsed = JSON.parse(text.replace(/^```json|```$/g, '').trim()); }
+          catch { throw new HttpError(502, 'Gemini returned malformed JSON. Try regenerating.', 'bad_model_output'); }
+          return { ...sanitiseItems(parsed), model };
+        }
+
+        const detail = await readError(res);
+        last = { status: res.status, detail };
+        if ([500, 503, 504].includes(res.status)) { if (i < retries) await sleep(1500); continue; } // overloaded: retry, then next model
+        if (res.status === 429) break; // quota on this model: try the backup
+        if (model === primary || ![404].includes(res.status)) throw hardError(res.status, detail, model);
+        break;
+      }
     }
-  } catch (err) {
-    if (err.name === 'AbortError') throw new HttpError(504, 'Gemini took too long to respond. Please try again.', 'timeout');
-    throw new HttpError(502, 'Could not reach the Gemini API from the server.', 'upstream_unreachable');
   } finally {
     clearTimeout(timer);
   }
 
-  if (!res.ok) {
-    const detail = res._detail ?? (await readError(res));
-    if (res.status === 404) throw new HttpError(502, `The Gemini model "${model}" is not available for your API key. Set the GEMINI_MODEL environment variable to a current model (for example ${DEFAULT_MODEL}) and redeploy.`, 'bad_model');
-    if (res.status === 400 && /api key/i.test(detail)) throw new HttpError(502, 'The Gemini API key was rejected. Check GEMINI_API_KEY.', 'bad_api_key');
-    if (res.status === 401 || res.status === 403) throw new HttpError(502, 'Gemini rejected the request (permission denied). Check your API key and its allowed APIs.', 'bad_api_key');
-    if (res.status === 429) throw new HttpError(429, 'Gemini rate limit reached. Wait a moment and try again.', 'rate_limited');
-    throw new HttpError(502, `Gemini request failed (${res.status}). ${detail}`.trim(), 'upstream_error');
-  }
-
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  if (!text) throw new HttpError(502, 'Gemini returned an empty response (it may have been blocked). Try regenerating.', 'empty_output');
-  let parsed;
-  try {
-    parsed = JSON.parse(text.replace(/^```json|```$/g, '').trim());
-  } catch {
-    throw new HttpError(502, 'Gemini returned malformed JSON. Try regenerating.', 'bad_model_output');
-  }
-  return sanitiseItems(parsed);
+  if (last.status === 429) throw new HttpError(429, 'Gemini rate limit reached. Wait a moment and try again.', 'rate_limited');
+  throw new HttpError(503, 'Gemini is very busy right now (Google reported high demand). Please try again in a minute.', 'upstream_busy');
 }
