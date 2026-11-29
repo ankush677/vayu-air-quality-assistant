@@ -1,0 +1,128 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens ---------- */
+:root {
+  color-scheme: dark;
+  --bg: #04070f;
+  --surface: rgba(9, 17, 33, 0.62);
+  --surface-solid: #09111f;
+  --border: rgba(148, 176, 224, 0.13);
+  --border-strong: rgba(148, 176, 224, 0.24);
+  --text: #e8eefb;
+  --muted: #8a99b5;
+  --accent: #5b9dff;
+  --cyan: #3fd2ff;
+  --glow-blue: 0 0 80px -20px rgba(63, 130, 255, 0.55);
+  --radius: 14px;
+}
+
+html, body, #root { height: 100%; }
+body {
+  @apply bg-ink-900 text-slate-200 font-sans antialiased;
+  background-image:
+    radial-gradient(1200px 700px at 78% -12%, rgba(40, 96, 220, 0.14), transparent 62%),
+    radial-gradient(900px 600px at -10% 105%, rgba(63, 210, 255, 0.05), transparent 60%);
+  background-attachment: fixed;
+  letter-spacing: -0.003em;
+}
+h1, h2, h3 { font-family: 'Manrope', ui-sans-serif, system-ui, sans-serif; }
+.num { font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #172640; border-radius: 999px; border: 2px solid #04070f; }
+::-webkit-scrollbar-track { background: transparent; }
+:focus-visible { outline: 2px solid #3fd2ff; outline-offset: 2px; }
+
+@layer components {
+  .card { @apply rounded-panel border border-white/[0.08] bg-ink-800/60 shadow-panel backdrop-blur-sm; }
+  .card-pad { @apply p-5; }
+  .label { @apply text-xs font-medium text-slate-400; }
+  .eyebrow { @apply text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500; }
+  .panel { @apply rounded-panel border border-white/[0.09] bg-ink-900/55 backdrop-blur-md; }
+  .input {
+    @apply w-full rounded-xl border border-white/10 bg-ink-900/70 px-3.5 py-2.5 text-sm text-slate-100 placeholder:text-slate-500
+           transition focus:border-sky-glow/60 focus:outline-none focus:ring-2 focus:ring-sky-glow/20;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition
+           disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98];
+  }
+  .btn-primary { @apply btn bg-accent text-ink-950 hover:brightness-110; }
+  .btn-ghost { @apply btn border border-white/10 bg-white/[0.03] text-slate-200 hover:bg-white/[0.08]; }
+  .btn-sky { @apply btn bg-sky-glow/10 text-sky-glow border border-sky-glow/30 hover:bg-sky-glow/20; }
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-slate-300 transition hover:bg-white/[0.08];
+  }
+  .chip-on { @apply border-sky-glow/50 bg-sky-glow/15 text-sky-glow; }
+}
+
+.skeleton { position: relative; overflow: hidden; background: rgba(255,255,255,0.05); border-radius: 12px; }
+.skeleton::after { content: ''; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgba(255,255,255,0.07), transparent); animation: shimmer 1.6s infinite; }
+
+/* Hero backdrop */
+.hero-stage {
+  background:
+    radial-gradient(60% 70% at 62% 52%, rgba(30, 80, 190, 0.22), transparent 70%),
+    radial-gradient(40% 40% at 10% 0%, rgba(63, 210, 255, 0.06), transparent 70%),
+    #03060d;
+}
+.hero-stars { background-image: url('/textures/night-sky.png'); background-size: cover; opacity: 0.32; mix-blend-mode: screen; }
+
+/* Globe html markers */
+.gm-city { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 700; color: #cbd5e1; background: rgba(8,14,28,0.78); border: 1px solid rgba(148,176,224,0.35); backdrop-filter: blur(4px); cursor: pointer; transition: transform .2s, border-color .2s; transform: translate(-50%, -50%); }
+.gm-city:hover { transform: translate(-50%, -50%) scale(1.18); border-color: #3fd2ff; }
+.gm-sel { position: relative; width: 0; height: 0; pointer-events: none; }
+.gm-sel .dot { position: absolute; transform: translate(-50%, -50%); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 999px; font-weight: 800; font-size: 14px; color: #0a0f1a; border: 2px solid rgba(255,255,255,0.9); animation: floaty 5s ease-in-out infinite; pointer-events: auto; }
+.gm-sel .dot::before { content: ''; position: absolute; inset: -2px; border-radius: 999px; border: 2px solid var(--pulse, #fff); opacity: 0; animation: markerPulse 2.6s ease-out infinite; }
+.gm-sel .tip.left { left: auto; right: 30px; }
+.gm-sel .tip { position: absolute; left: 30px; top: -62px; min-width: 190px; padding: 9px 11px; border-radius: 10px; background: rgba(6,11,22,0.88); border: 1px solid rgba(148,176,224,0.28); backdrop-filter: blur(8px); color: #e8eefb; font-size: 11px; line-height: 1.35; box-shadow: 0 12px 30px -10px rgba(0,0,0,.8); }
+.gm-sel .tip b { display: block; font-size: 12px; margin-bottom: 2px; }
+.gm-sel .tip span { color: #8a99b5; }
+
+/* Leaflet: key-free OpenStreetMap tiles, darkened to match the interface */
+.vayu-tiles { filter: invert(1) hue-rotate(205deg) brightness(0.72) saturate(0.45) contrast(0.95); }
+.leaflet-container { background: #060b16; font-family: 'Manrope', sans-serif; }
+.leaflet-control-zoom { border: 1px solid rgba(148,176,224,0.2) !important; border-radius: 10px !important; overflow: hidden; }
+.leaflet-control-zoom a { background: rgba(6,11,22,0.9) !important; color: #e2e8f0 !important; border-color: rgba(148,176,224,0.15) !important; }
+.leaflet-control-zoom a:hover { background: #0f1a31 !important; }
+.leaflet-control-attribution { background: rgba(4,7,15,0.7) !important; color: #64748b !important; font-size: 9px !important; }
+.leaflet-control-attribution a { color: #94a3b8 !important; }
+.vayu-marker { background: transparent; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@media (max-width: 640px) {
+  .gm-sel .tip { left: -96px; top: 26px; min-width: 192px; }
+}
+
+@keyframes markerPulse { 0% { transform: scale(1); opacity: 0.65; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes popIn { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+
+/* Globe marker popup */
+.gm-wrap { position: relative; width: 0; height: 0; }
+.gm-city.on { border-color: #fff; background: rgba(20,32,60,0.95); }
+.gm-pop { position: absolute; left: 20px; top: -78px; width: 208px; padding: 12px 13px 12px; border-radius: 12px; background: rgba(6,11,22,0.92); border: 1px solid rgba(148,176,224,0.28); backdrop-filter: blur(10px); color: #e8eefb; box-shadow: 0 18px 40px -12px rgba(0,0,0,.85); animation: popIn .22s ease-out; z-index: 20; pointer-events: auto; }
+.gm-pop.left { left: auto; right: 20px; }
+.gm-pop .gm-eyebrow { font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: #64748b; font-weight: 600; margin: 0; }
+.gm-pop b { display: block; font-size: 14px; margin-top: 3px; }
+.gm-pop .gm-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.gm-pop .gm-big { font-size: 30px; font-weight: 300; line-height: 1; }
+.gm-pop .gm-row i { font-style: normal; font-size: 12px; font-weight: 700; }
+.gm-pop .gm-row small { display: block; font-size: 10px; color: #64748b; }
+.gm-pop .gm-meta { margin: 8px 0 0; font-size: 11px; color: #8a99b5; }
+.gm-pop .gm-go { margin-top: 10px; width: 100%; padding: 7px 0; border-radius: 8px; border: 1px solid rgba(91,157,255,.45); background: rgba(91,157,255,.14); color: #8dbbff; font-size: 11px; font-weight: 700; cursor: pointer; transition: background .15s; }
+.gm-pop .gm-go:hover { background: rgba(91,157,255,.28); }
+.gm-pop .gm-x { position: absolute; top: 6px; right: 8px; width: 22px; height: 22px; border-radius: 6px; border: 0; background: transparent; color: #64748b; font-size: 16px; line-height: 1; cursor: pointer; }
+.gm-pop .gm-x:hover { color: #fff; background: rgba(255,255,255,.08); }
+
+/* Micro-interactions */
+.panel { transition: border-color .25s ease, background-color .25s ease; }
+.panel:hover { border-color: rgba(148,176,224,0.2); }
+@keyframes loadbar { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+.loadbar { position: absolute; left: 0; top: 0; height: 2px; width: 38%; z-index: 30; background: linear-gradient(90deg, transparent, #3fd2ff, transparent); animation: loadbar 1.2s ease-in-out infinite; }
+
+@keyframes earthSlide { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
